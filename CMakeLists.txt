@@ -22,8 +22,6 @@ endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
-# Let AUTOMOC pick up Q_OBJECT classes declared only in headers included indirectly
-set(CMAKE_AUTOMOC_RELAXED_MODE ON)
 
 # Source root
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -48,20 +46,6 @@ list(APPEND APP_SOURCES
 # Exclude sources that depend on missing optional modules (Conversation)
 list(REMOVE_ITEM APP_SOURCES ${SRC_DIR}/block_implementations/Luminosus/SafeLockBlock.cpp)
 list(REMOVE_ITEM APP_HEADERS ${SRC_DIR}/block_implementations/Luminosus/SafeLockBlock.h)
-
-# Optional VLCQt integration (AudioPlayerVlc)
-option(USE_VLC "Use VLCQt when available" ON)
-if(USE_VLC)
-    find_package(VLCQt QUIET COMPONENTS Core)
-endif()
-if(TARGET VLCQt::Core)
-    add_compile_definitions(USE_VLC_LIB)
-else()
-    # Remove VLC-based player source to avoid missing headers when VLCQt isn't installed
-    list(REMOVE_ITEM APP_SOURCES ${SRC_DIR}/audio/AudioPlayerVlc.cpp)
-    # Also remove VLC-based header from target sources so AUTOMOC won't try to moc it
-    list(REMOVE_ITEM APP_HEADERS ${SRC_DIR}/audio/AudioPlayerVlc.h)
-endif()
 
 # Qt resources
 set(APP_RESOURCES
@@ -116,10 +100,7 @@ target_link_libraries(${APP_TARGET} PRIVATE
     ${QT_PACKAGE}::NetworkAuth
 )
 
-# Link VLCQt if available
-if(TARGET VLCQt::Core)
-    target_link_libraries(${APP_TARGET} PRIVATE VLCQt::Core)
-endif()
+# No VLC-Qt linkage (dependency removed)
 
 # Platform MIDI/system libraries similar to qmake project
 if(WIN32)
