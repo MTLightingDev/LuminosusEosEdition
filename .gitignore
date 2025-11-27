@@ -40,3 +40,5 @@ build-luminosus*/
 *.qmlc
 
 /.idea
+/cmake-*
+/build-*
