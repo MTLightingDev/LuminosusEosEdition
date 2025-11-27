@@ -6,10 +6,12 @@ project(LuminosusEosEdition LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Prefer Qt6, fall back to Qt5
+# Prefer Qt5 by default (project was written against Qt5 APIs). Allow opting into Qt6.
+option(USE_QT6 "Build with Qt6 instead of Qt5" OFF)
 set(QT_MIN_VERSION 5.12)
-find_package(Qt6 COMPONENTS Core Gui Qml Quick Widgets Multimedia Svg Network NetworkAuth REQUIRED QUIET)
-if(Qt6_FOUND)
+
+if(USE_QT6)
+    find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Widgets Multimedia Svg Network NetworkAuth)
     set(QT_PACKAGE Qt6)
 else()
     find_package(Qt5 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Gui Qml Quick Widgets Multimedia Svg Network NetworkAuth)
@@ -20,6 +22,8 @@ endif()
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
+# Let AUTOMOC pick up Q_OBJECT classes declared only in headers included indirectly
+set(CMAKE_AUTOMOC_RELAXED_MODE ON)
 
 # Source root
 set(SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -30,11 +34,34 @@ file(GLOB_RECURSE APP_SOURCES
     ${SRC_DIR}/*.cpp
 )
 
+# Also add all headers so header-only Q_OBJECT classes are processed by moc
+file(GLOB_RECURSE APP_HEADERS
+    ${SRC_DIR}/*.h
+)
+
 # Explicitly add RtMidi sources (present in repository)
 list(APPEND APP_SOURCES
     ${SRC_DIR}/RtMidi/RtMidi.cpp
     ${SRC_DIR}/RtMidi/rtmidi_c.cpp
 )
+
+# Exclude sources that depend on missing optional modules (Conversation)
+list(REMOVE_ITEM APP_SOURCES ${SRC_DIR}/block_implementations/Luminosus/SafeLockBlock.cpp)
+list(REMOVE_ITEM APP_HEADERS ${SRC_DIR}/block_implementations/Luminosus/SafeLockBlock.h)
+
+# Optional VLCQt integration (AudioPlayerVlc)
+option(USE_VLC "Use VLCQt when available" ON)
+if(USE_VLC)
+    find_package(VLCQt QUIET COMPONENTS Core)
+endif()
+if(TARGET VLCQt::Core)
+    add_compile_definitions(USE_VLC_LIB)
+else()
+    # Remove VLC-based player source to avoid missing headers when VLCQt isn't installed
+    list(REMOVE_ITEM APP_SOURCES ${SRC_DIR}/audio/AudioPlayerVlc.cpp)
+    # Also remove VLC-based header from target sources so AUTOMOC won't try to moc it
+    list(REMOVE_ITEM APP_HEADERS ${SRC_DIR}/audio/AudioPlayerVlc.h)
+endif()
 
 # Qt resources
 set(APP_RESOURCES
@@ -53,6 +80,7 @@ set(APP_TARGET Luminosus)
 if(APPLE)
     add_executable(${APP_TARGET} MACOSX_BUNDLE
         ${APP_SOURCES}
+        ${APP_HEADERS}
         ${APP_RESOURCES}
     )
     # Bundle icon
@@ -63,12 +91,14 @@ if(APPLE)
 elseif(WIN32)
     add_executable(${APP_TARGET} WIN32
         ${APP_SOURCES}
+        ${APP_HEADERS}
         ${APP_RESOURCES}
         ${SRC_DIR}/luminosus.rc
     )
 else()
     add_executable(${APP_TARGET}
         ${APP_SOURCES}
+        ${APP_HEADERS}
         ${APP_RESOURCES}
     )
 endif()
@@ -85,6 +115,11 @@ target_link_libraries(${APP_TARGET} PRIVATE
     ${QT_PACKAGE}::Network
     ${QT_PACKAGE}::NetworkAuth
 )
+
+# Link VLCQt if available
+if(TARGET VLCQt::Core)
+    target_link_libraries(${APP_TARGET} PRIVATE VLCQt::Core)
+endif()
 
 # Platform MIDI/system libraries similar to qmake project
 if(WIN32)
