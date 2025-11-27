@@ -38,3 +38,5 @@ Makefile*
 build-luminosus*/
 
 *.qmlc
+
+/.idea
